@@ -36,3 +36,7 @@ yarn-error.log*
 front_contract.md
 yaniv_HLD.md
 yaniv_online_contract.md
+# Streamlit
+.streamlit/secrets.toml
+
+serviceAccountKey.json
