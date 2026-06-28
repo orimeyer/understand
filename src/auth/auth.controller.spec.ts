@@ -14,6 +14,7 @@ describe('AuthController', () => {
       refresh: jest.fn(),
       logout: jest.fn(),
       getMe: jest.fn(),
+      updateProfile: jest.fn(),
     } as unknown as jest.Mocked<AuthService>;
 
     module = await Test.createTestingModule({
@@ -33,7 +34,7 @@ describe('AuthController', () => {
       accessToken: 'a',
       refreshToken: 'r',
       expiresIn: 900,
-      user: { id: 'u1', email: 'x@y', name: 'X', avatarUrl: null },
+      user: { id: 'u1', email: 'x@y', name: 'X', phone: null, avatarUrl: null },
     });
     const result = await controller.google({ idToken: 'id' } as never);
     expect(auth.loginWithGoogle).toHaveBeenCalledWith('id');
@@ -45,7 +46,7 @@ describe('AuthController', () => {
       accessToken: 'a2',
       refreshToken: 'r2',
       expiresIn: 900,
-      user: { id: 'u1', email: null, name: 'X', avatarUrl: null },
+      user: { id: 'u1', email: null, name: 'X', phone: null, avatarUrl: null },
     });
     const result = await controller.refresh({ refreshToken: 'rt' } as never);
     expect(auth.refresh).toHaveBeenCalledWith('rt');
@@ -53,7 +54,13 @@ describe('AuthController', () => {
   });
 
   it('GET /auth/me returns { user } wrapper', async () => {
-    auth.getMe.mockResolvedValue({ id: 'u1', email: null, name: 'X', avatarUrl: null });
+    auth.getMe.mockResolvedValue({
+      id: 'u1',
+      email: null,
+      name: 'X',
+      phone: null,
+      avatarUrl: null,
+    });
     const result = await controller.me({ uid: 'u1', email: null });
     expect(result.user.id).toBe('u1');
   });
@@ -62,5 +69,25 @@ describe('AuthController', () => {
     auth.logout.mockResolvedValue(undefined);
     await expect(controller.logout({ uid: 'u1', email: null })).resolves.toBeUndefined();
     expect(auth.logout).toHaveBeenCalledWith('u1');
+  });
+
+  it('PATCH /auth/me delegates to updateProfile', async () => {
+    auth.updateProfile.mockResolvedValue({
+      id: 'u1',
+      email: 'a@b.c',
+      name: 'New Name',
+      phone: '+972501234567',
+      avatarUrl: null,
+    });
+    const result = await controller.updateMe(
+      { uid: 'u1', email: 'a@b.c' },
+      { name: 'New Name', phone: '+972501234567' },
+    );
+    expect(auth.updateProfile).toHaveBeenCalledWith('u1', {
+      name: 'New Name',
+      phone: '+972501234567',
+    });
+    expect(result.user.name).toBe('New Name');
+    expect(result.user.phone).toBe('+972501234567');
   });
 });

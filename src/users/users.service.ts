@@ -1,11 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
 
-import { UserEntity } from './entities/user.entity';
+import { User, UserDocument } from './entities/user.entity';
 
 export interface GoogleProfile {
-  /** Google subject (`sub` claim) — globally unique user id. */
   sub: string;
   email: string | null;
   name: string;
@@ -16,54 +15,47 @@ export interface PublicUser {
   id: string;
   email: string | null;
   name: string;
+  phone: string | null;
   avatarUrl: string | null;
 }
 
 @Injectable()
 export class UsersService {
-  constructor(
-    @InjectRepository(UserEntity)
-    private readonly users: Repository<UserEntity>,
-  ) {}
+  constructor(@InjectModel(User.name) private readonly users: Model<UserDocument>) {}
 
-  /**
-   * Upserts a user from a verified Google profile. Updates `name` and
-   * `avatarUrl` on every login (Google allows users to change them) but
-   * never overwrites a previously-seen email with `null` (would lock the
-   * user out of any future email-based flows).
-   */
-  async findOrCreateFromGoogleProfile(profile: GoogleProfile): Promise<UserEntity> {
-    const existing = await this.users.findOne({ where: { uid: profile.sub } });
+  async findOrCreateFromGoogleProfile(profile: GoogleProfile): Promise<UserDocument> {
+    const existing = await this.users.findOne({ uid: profile.sub }).exec();
 
     if (existing) {
       existing.name = profile.name;
       existing.avatarUrl = profile.picture;
       if (profile.email) existing.email = profile.email;
-      return this.users.save(existing);
+      return existing.save();
     }
 
-    const user = this.users.create({
+    return this.users.create({
       uid: profile.sub,
       email: profile.email,
       name: profile.name,
       avatarUrl: profile.picture,
       provider: 'google.com',
     });
-    return this.users.save(user);
   }
 
-  async findById(uid: string): Promise<UserEntity | null> {
-    return this.users.findOne({ where: { uid } });
+  async findById(uid: string): Promise<UserDocument | null> {
+    return this.users.findOne({ uid }).exec();
   }
 
-  /**
-   * Projection safe to return to clients. NEVER includes internal columns.
-   */
-  static toPublic(user: UserEntity): PublicUser {
+  async updateProfile(uid: string, patch: { name?: string; phone?: string }): Promise<UserDocument | null> {
+    return this.users.findOneAndUpdate({ uid }, { $set: patch }, { new: true }).exec();
+  }
+
+  static toPublic(user: User | UserDocument): PublicUser {
     return {
       id: user.uid,
       email: user.email,
       name: user.name,
+      phone: user.phone ?? null,
       avatarUrl: user.avatarUrl,
     };
   }

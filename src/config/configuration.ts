@@ -8,8 +8,8 @@ export const configuration = () => {
     nodeEnv: process.env.NODE_ENV ?? 'development',
     port: parseInt(process.env.PORT ?? '3000', 10),
     gitSha: process.env.GIT_SHA ?? 'local',
-    database: {
-      url: process.env.DATABASE_URL ?? 'postgres://yaniv:yaniv@localhost:5432/yaniv',
+    mongodb: {
+      uri: process.env.MONGODB_URI ?? 'mongodb://localhost:27017/yaniv',
     },
     jwt: {
       accessSecret: process.env.JWT_ACCESS_SECRET ?? '',
