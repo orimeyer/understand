@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Patch, Post } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { CurrentUser, Public, type AuthenticatedUser } from '../common';
@@ -7,6 +7,7 @@ import { AuthService } from './auth.service';
 import { AuthResponseDto, MeResponseDto } from './dto/auth-response.dto';
 import { GoogleLoginDto } from './dto/google-login.dto';
 import { RefreshDto } from './dto/refresh.dto';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 
 @ApiTags('auth')
 @Controller('auth')
@@ -37,6 +38,18 @@ export class AuthController {
   @ApiOkResponse({ type: MeResponseDto })
   async me(@CurrentUser() user: AuthenticatedUser): Promise<MeResponseDto> {
     const u = await this.auth.getMe(user.uid);
+    return { user: u };
+  }
+
+  @Patch('me')
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Update profile fields (name, phone).' })
+  @ApiOkResponse({ type: MeResponseDto })
+  async updateMe(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() body: UpdateProfileDto,
+  ): Promise<MeResponseDto> {
+    const u = await this.auth.updateProfile(user.uid, body);
     return { user: u };
   }
 

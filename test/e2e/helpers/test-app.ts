@@ -2,21 +2,21 @@ import { INestApplication, ValidationPipe, VersioningType } from '@nestjs/common
 import { ConfigModule } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
+import { MongooseModule } from '@nestjs/mongoose';
 import { PassportModule } from '@nestjs/passport';
 import { Test } from '@nestjs/testing';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
-import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { AppController } from '../../../src/app.controller';
 import { AuthController } from '../../../src/auth/auth.controller';
 import { AuthService } from '../../../src/auth/auth.service';
-import { RefreshTokenEntity } from '../../../src/auth/entities/refresh-token.entity';
+import { RefreshToken, RefreshTokenSchema } from '../../../src/auth/entities/refresh-token.entity';
 import { GOOGLE_VERIFIER, GoogleIdTokenVerifier } from '../../../src/auth/google-verifier';
 import { JwtStrategy } from '../../../src/auth/strategies/jwt.strategy';
 import { HttpExceptionFilter, JwtAuthGuard, LoggingInterceptor } from '../../../src/common';
 import { configuration } from '../../../src/config/configuration';
 import { envValidationSchema } from '../../../src/config/env.validation';
-import { UserEntity } from '../../../src/users/entities/user.entity';
+import { User, UserSchema } from '../../../src/users/entities/user.entity';
 import { UsersModule } from '../../../src/users/users.module';
 
 export interface BuiltApp {
@@ -26,10 +26,10 @@ export interface BuiltApp {
 }
 
 /**
- * Builds a Nest test app backed by a real Postgres DB.
+ * Builds a Nest test app backed by a real MongoDB instance.
  *
  * Prerequisites for `pnpm run test:e2e`:
- *   docker compose up -d postgres   # DATABASE_URL defaults to localhost:5432
+ *   MONGODB_URI must point to a running MongoDB instance.
  *
  * The app is wired the same way as production, with two exceptions:
  *   - `GOOGLE_VERIFIER` is replaced with a jest mock (no Google calls)
@@ -40,7 +40,7 @@ export async function buildTestApp(envOverrides: Record<string, string> = {}): P
     ...process.env,
     NODE_ENV: 'test',
     PORT: '0',
-    DATABASE_URL: process.env.DATABASE_URL ?? 'postgres://yaniv:yaniv@localhost:5432/yaniv',
+    MONGODB_URI: process.env.MONGODB_URI ?? 'mongodb://localhost:27017/yaniv-test',
     JWT_ACCESS_SECRET: 'test-secret-with-at-least-32-bytes-of-length',
     JWT_ACCESS_TTL_SECONDS: '900',
     REFRESH_TOKEN_TTL_SECONDS: '3600',
@@ -62,17 +62,13 @@ export async function buildTestApp(envOverrides: Record<string, string> = {}): P
         validationOptions: { abortEarly: false },
       }),
       ThrottlerModule.forRoot([{ ttl: 60_000, limit: 1000 }]),
-      TypeOrmModule.forRoot({
-        type: 'postgres',
-        url: process.env.DATABASE_URL,
-        entities: [UserEntity, RefreshTokenEntity],
-        synchronize: true, // test-only — never true in production
-        dropSchema: true,
-        logging: false,
-      }),
+      MongooseModule.forRoot(process.env.MONGODB_URI),
+      MongooseModule.forFeature([
+        { name: User.name, schema: UserSchema },
+        { name: RefreshToken.name, schema: RefreshTokenSchema },
+      ]),
       PassportModule,
       UsersModule,
-      TypeOrmModule.forFeature([RefreshTokenEntity]),
       JwtModule.register({
         secret: process.env.JWT_ACCESS_SECRET,
         signOptions: { expiresIn: parseInt(process.env.JWT_ACCESS_TTL_SECONDS ?? '900', 10) },

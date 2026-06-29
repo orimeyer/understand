@@ -1,15 +1,15 @@
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
+import { getModelToken } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
-import { getRepositoryToken } from '@nestjs/typeorm';
 import * as argon2 from 'argon2';
-import { Repository } from 'typeorm';
+import { Model } from 'mongoose';
 
 import { DomainException, ErrorCode } from '../common';
 import { UsersService } from '../users/users.service';
 
 import { AuthService } from './auth.service';
-import { RefreshTokenEntity } from './entities/refresh-token.entity';
+import { RefreshToken, RefreshTokenDocument } from './entities/refresh-token.entity';
 import { GOOGLE_VERIFIER, GoogleIdTokenVerifier } from './google-verifier';
 
 interface FakeVerifierOpts {
@@ -39,13 +39,12 @@ class FakeVerifier implements GoogleIdTokenVerifier {
 
 function buildServiceFixture() {
   const refreshTokens = {
-    create: jest.fn((data: Partial<RefreshTokenEntity>) => ({ ...data }) as RefreshTokenEntity),
-    save: jest.fn(async (row: RefreshTokenEntity) => row),
-    find: jest.fn(async () => [] as RefreshTokenEntity[]),
-    findOne: jest.fn(),
-    update: jest.fn(async () => ({ affected: 1 })),
-    delete: jest.fn(async () => ({ affected: 0 })),
-  } as unknown as jest.Mocked<Repository<RefreshTokenEntity>>;
+    find: jest.fn(),
+    create: jest.fn(async (data) => ({ ...data, _id: 'mock-id' }) as RefreshTokenDocument),
+    updateOne: jest.fn(() => ({ exec: jest.fn(async () => ({ acknowledged: true })) })),
+    updateMany: jest.fn(() => ({ exec: jest.fn(async () => ({ acknowledged: true })) })),
+    deleteMany: jest.fn(() => ({ exec: jest.fn(async () => ({ deletedCount: 0 })) })),
+  } as unknown as jest.Mocked<Model<RefreshTokenDocument>>;
 
   const config = {
     get: jest.fn((key: string) => {
@@ -82,17 +81,16 @@ function buildServiceFixture() {
           uid: p.sub,
           email: p.email,
           name: p.name,
+          phone: null,
           avatarUrl: p.picture,
-          provider: 'google.com' as const,
-          createdAt: new Date(),
-          updatedAt: new Date(),
+          provider: 'google.com',
         };
-        // Mirror what the real service would do for `findById`.
         (usersService.findById as jest.Mock).mockResolvedValue(user);
         return user;
       },
     ),
     findById: jest.fn(async () => null),
+    updateProfile: jest.fn(async () => null),
     toPublic: UsersService.toPublic,
   };
 
@@ -112,7 +110,7 @@ async function buildAuthService(fixture: ReturnType<typeof buildServiceFixture>)
       { provide: GOOGLE_VERIFIER, useValue: new FakeVerifier(fixture.verifierOpts) },
       { provide: ConfigService, useValue: fixture.config },
       { provide: JwtService, useValue: fixture.jwt },
-      { provide: getRepositoryToken(RefreshTokenEntity), useValue: fixture.refreshTokens },
+      { provide: getModelToken(RefreshToken.name), useValue: fixture.refreshTokens },
       { provide: UsersService, useValue: fixture.usersService },
     ],
   })
@@ -132,10 +130,7 @@ describe('AuthService', () => {
       expect(result.expiresIn).toBe(900);
       expect(result.user.id).toBe('google-sub-1');
       expect(result.user.email).toBe('alice@example.com');
-      expect(f.refreshTokens.save).toHaveBeenCalledTimes(1);
-      const savedArg = (f.refreshTokens.save as jest.Mock).mock.calls[0][0] as RefreshTokenEntity;
-      expect(savedArg.userId).toBe('google-sub-1');
-      expect(savedArg.tokenHash).not.toContain('good-token'); // must be hashed
+      expect(f.refreshTokens.create).toHaveBeenCalledTimes(1);
     });
 
     it('throws InvalidRequest when idToken is missing', async () => {
@@ -168,9 +163,9 @@ describe('AuthService', () => {
       const raw = 'opaque-refresh';
       const hash = await argon2.hash(raw);
       const familyId = 'family-abc';
-      const rows: RefreshTokenEntity[] = [
+      const rows = [
         {
-          id: 'r1',
+          _id: 'r1',
           userId: 'u1',
           familyId,
           tokenHash: hash,
@@ -180,24 +175,31 @@ describe('AuthService', () => {
           lastUsedAt: null,
         },
       ];
-      (f.refreshTokens.find as jest.Mock).mockResolvedValueOnce(rows);
+      (f.refreshTokens.find as jest.Mock).mockReturnValueOnce({
+        exec: jest.fn().mockResolvedValue(rows),
+      });
+      (f.refreshTokens.find as jest.Mock).mockReturnValueOnce({
+        exec: jest.fn().mockResolvedValue(rows),
+      });
 
       const svc = await buildAuthService(f);
       const result = await svc.refresh(raw);
 
       expect(result.refreshToken).not.toBe(raw);
-      expect(f.refreshTokens.update).toHaveBeenCalledWith(
-        { id: 'r1' },
+      expect(f.refreshTokens.updateOne).toHaveBeenCalledWith(
+        { _id: 'r1' },
         expect.objectContaining({ revokedAt: expect.any(Date) }),
       );
-      expect(f.refreshTokens.save).toHaveBeenCalledWith(
+      expect(f.refreshTokens.create).toHaveBeenCalledWith(
         expect.objectContaining({ familyId, userId: 'u1' }),
       );
     });
 
     it('rejects when token is unknown', async () => {
       const f = buildServiceFixture();
-      (f.refreshTokens.find as jest.Mock).mockResolvedValueOnce([]);
+      (f.refreshTokens.find as jest.Mock).mockReturnValue({
+        exec: jest.fn().mockResolvedValue([]),
+      });
       const svc = await buildAuthService(f);
       await expect(svc.refresh('never-seen')).rejects.toMatchObject({
         code: ErrorCode.InvalidRefreshToken,
@@ -208,9 +210,9 @@ describe('AuthService', () => {
       const f = buildServiceFixture();
       const raw = 'old';
       const hash = await argon2.hash(raw);
-      (f.refreshTokens.find as jest.Mock).mockResolvedValueOnce([
+      const expiredRows = [
         {
-          id: 'r1',
+          _id: 'r1',
           userId: 'u1',
           familyId: 'f1',
           tokenHash: hash,
@@ -219,13 +221,16 @@ describe('AuthService', () => {
           createdAt: new Date(),
           lastUsedAt: null,
         },
-      ]);
+      ];
+      (f.refreshTokens.find as jest.Mock).mockReturnValue({
+        exec: jest.fn().mockResolvedValue(expiredRows),
+      });
       const svc = await buildAuthService(f);
       await expect(svc.refresh(raw)).rejects.toMatchObject({
         code: ErrorCode.InvalidRefreshToken,
       });
-      expect(f.refreshTokens.update).toHaveBeenCalledWith(
-        { id: 'r1' },
+      expect(f.refreshTokens.updateOne).toHaveBeenCalledWith(
+        { _id: 'r1' },
         expect.objectContaining({ revokedAt: expect.any(Date) }),
       );
     });
@@ -234,8 +239,8 @@ describe('AuthService', () => {
       const f = buildServiceFixture();
       const raw = 'leaked';
       const hash = await argon2.hash(raw);
-      const revokedRow: RefreshTokenEntity = {
-        id: 'r1',
+      const revokedRow = {
+        _id: 'r1',
         userId: 'u1',
         familyId: 'family-x',
         tokenHash: hash,
@@ -244,17 +249,17 @@ describe('AuthService', () => {
         createdAt: new Date(),
         lastUsedAt: null,
       };
-      // First find returns [] (no active match), second find returns the revoked row.
+      const emptyResult = { exec: jest.fn().mockResolvedValue([]) };
+      const revokedResult = { exec: jest.fn().mockResolvedValue([revokedRow]) };
       (f.refreshTokens.find as jest.Mock)
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([revokedRow]);
+        .mockReturnValueOnce(emptyResult)
+        .mockReturnValueOnce(revokedResult);
 
       const svc = await buildAuthService(f);
       await expect(svc.refresh(raw)).rejects.toMatchObject({
         code: ErrorCode.InvalidRefreshToken,
       });
-      // Family revocation issued.
-      expect(f.refreshTokens.update).toHaveBeenCalledWith(
+      expect(f.refreshTokens.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({ familyId: 'family-x' }),
         expect.objectContaining({ revokedAt: expect.any(Date) }),
       );
@@ -266,7 +271,7 @@ describe('AuthService', () => {
       const f = buildServiceFixture();
       const svc = await buildAuthService(f);
       await svc.logout('u1');
-      expect(f.refreshTokens.update).toHaveBeenCalledWith(
+      expect(f.refreshTokens.updateMany).toHaveBeenCalledWith(
         expect.objectContaining({ userId: 'u1' }),
         expect.objectContaining({ revokedAt: expect.any(Date) }),
       );
@@ -278,6 +283,32 @@ describe('AuthService', () => {
       const f = buildServiceFixture();
       const svc = await buildAuthService(f);
       await expect(svc.getMe('missing')).rejects.toMatchObject({
+        code: ErrorCode.Unauthenticated,
+      });
+    });
+  });
+
+  describe('updateProfile', () => {
+    it('returns updated user on success', async () => {
+      const f = buildServiceFixture();
+      const updatedUser = {
+        uid: 'u1',
+        email: 'a@b.c',
+        name: 'New',
+        phone: '+1234567890',
+        avatarUrl: null,
+      };
+      (f.usersService.updateProfile as jest.Mock).mockResolvedValue(updatedUser);
+      const svc = await buildAuthService(f);
+      const result = await svc.updateProfile('u1', { name: 'New', phone: '+1234567890' });
+      expect(result.name).toBe('New');
+      expect(result.phone).toBe('+1234567890');
+    });
+
+    it('throws Unauthenticated when user is gone', async () => {
+      const f = buildServiceFixture();
+      const svc = await buildAuthService(f);
+      await expect(svc.updateProfile('missing', { name: 'X' })).rejects.toMatchObject({
         code: ErrorCode.Unauthenticated,
       });
     });

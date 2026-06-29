@@ -1,14 +1,14 @@
 import { Controller, Get, HttpCode, HttpStatus, ServiceUnavailableException } from '@nestjs/common';
+import { InjectConnection } from '@nestjs/mongoose';
 import { ApiExcludeController } from '@nestjs/swagger';
-import { InjectDataSource } from '@nestjs/typeorm';
-import { DataSource } from 'typeorm';
+import { Connection } from 'mongoose';
 
 import { Public } from './common';
 
 @Controller()
 @ApiExcludeController()
 export class AppController {
-  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+  constructor(@InjectConnection() private readonly connection: Connection) {}
 
   @Public()
   @Get('health')
@@ -25,11 +25,11 @@ export class AppController {
   @Get('ready')
   async ready() {
     try {
-      await this.dataSource.query('SELECT 1');
+      if (this.connection.readyState !== 1) {
+        throw new Error('Not connected');
+      }
       return { status: 'ok' };
     } catch {
-      // 503 is the right semantic for readiness — the global filter shapes
-      // the envelope.
       throw new ServiceUnavailableException({
         code: 'service_unavailable',
         message: 'Database not reachable',

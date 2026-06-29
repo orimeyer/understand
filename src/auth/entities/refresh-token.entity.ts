@@ -1,46 +1,27 @@
-import { randomUUID } from 'node:crypto';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
-import { BeforeInsert, Column, CreateDateColumn, Entity, Index, PrimaryColumn } from 'typeorm';
+export type RefreshTokenDocument = HydratedDocument<RefreshToken>;
 
-/**
- * A single refresh token family member. Token values are never stored — only
- * the argon2id hash. A family is the chain of refreshes from a single login;
- * if any revoked token is re-presented, the whole family is revoked (this
- * is the standard "refresh token reuse detection" pattern).
- *
- * The id is generated app-side (randomUUID) to avoid needing the `uuid-ossp`
- * or `pgcrypto` extension on the DB.
- */
-@Entity({ name: 'refresh_tokens' })
-@Index('idx_refresh_user', ['userId'])
-@Index('idx_refresh_family', ['familyId'])
-export class RefreshTokenEntity {
-  @PrimaryColumn({ type: 'uuid' })
-  id!: string;
-
-  @Column({ type: 'varchar', length: 64 })
+@Schema({ timestamps: { createdAt: 'createdAt', updatedAt: false }, collection: 'refresh_tokens' })
+export class RefreshToken {
+  @Prop({ required: true })
   userId!: string;
 
-  @Column({ type: 'uuid' })
+  @Prop({ required: true, index: true })
   familyId!: string;
 
-  @Column({ type: 'text' })
+  @Prop({ required: true })
   tokenHash!: string;
 
-  @Column({ type: 'timestamptz' })
+  @Prop({ required: true })
   expiresAt!: Date;
 
-  @Column({ type: 'timestamptz', nullable: true })
+  @Prop({ type: Date, default: null })
   revokedAt!: Date | null;
 
-  @CreateDateColumn({ type: 'timestamptz' })
-  createdAt!: Date;
-
-  @Column({ type: 'timestamptz', nullable: true })
+  @Prop({ type: Date, default: null })
   lastUsedAt!: Date | null;
-
-  @BeforeInsert()
-  ensureId?(): void {
-    if (!this.id) this.id = randomUUID();
-  }
 }
+
+export const RefreshTokenSchema = SchemaFactory.createForClass(RefreshToken);

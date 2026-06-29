@@ -1,31 +1,27 @@
-import { Column, CreateDateColumn, Entity, Index, PrimaryColumn, UpdateDateColumn } from 'typeorm';
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument } from 'mongoose';
 
-/**
- * Authenticated user. `uid` is the Google subject (`sub` claim from the ID
- * token) — stable, opaque, never re-issued. Email is nullable: Google tokens
- * don't always include it (depends on scopes & user consent).
- */
-@Entity({ name: 'users' })
-@Index('idx_users_email', ['email'])
-export class UserEntity {
-  @PrimaryColumn({ type: 'varchar', length: 64 })
+export type UserDocument = HydratedDocument<User>;
+
+@Schema({ timestamps: true, collection: 'users' })
+export class User {
+  @Prop({ required: true, unique: true, index: true })
   uid!: string;
 
-  @Column({ type: 'varchar', length: 320, nullable: true })
+  @Prop({ type: String, default: null })
   email!: string | null;
 
-  @Column({ type: 'varchar', length: 120 })
+  @Prop({ required: true })
   name!: string;
 
-  @Column({ type: 'varchar', length: 1024, nullable: true })
+  @Prop({ type: String, default: null })
+  phone!: string | null;
+
+  @Prop({ type: String, default: null })
   avatarUrl!: string | null;
 
-  @Column({ type: 'varchar', length: 32 })
-  provider!: 'google.com';
-
-  @CreateDateColumn({ type: 'timestamptz' })
-  createdAt!: Date;
-
-  @UpdateDateColumn({ type: 'timestamptz' })
-  updatedAt!: Date;
+  @Prop({ default: 'google.com' })
+  provider!: string;
 }
+
+export const UserSchema = SchemaFactory.createForClass(User);

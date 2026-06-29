@@ -4,6 +4,7 @@ export class PublicUserDto {
   @ApiProperty() id!: string;
   @ApiProperty({ nullable: true, type: String }) email!: string | null;
   @ApiProperty() name!: string;
+  @ApiProperty({ nullable: true, type: String }) phone!: string | null;
   @ApiProperty({ nullable: true, type: String }) avatarUrl!: string | null;
 }
 
