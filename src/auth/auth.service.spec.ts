@@ -91,6 +91,7 @@ function buildServiceFixture() {
     ),
     findById: jest.fn(async () => null),
     updateProfile: jest.fn(async () => null),
+    updateLastLogin: jest.fn(async () => undefined),
     toPublic: UsersService.toPublic,
   };
 

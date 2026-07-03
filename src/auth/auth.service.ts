@@ -63,6 +63,8 @@ export class AuthService {
       picture: profile.picture,
     });
 
+    await this.users.updateLastLogin(user.uid);
+
     return this.issueNewSession(user.uid, /*familyId=*/ undefined);
   }
 
