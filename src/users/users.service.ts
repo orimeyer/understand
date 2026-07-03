@@ -19,6 +19,16 @@ export interface PublicUser {
   avatarUrl: string | null;
 }
 
+export interface PersonalData {
+  id: string;
+  fullName: string;
+  email: string | null;
+  credit: number;
+  winningGames: number;
+  createdAt: Date;
+  lastLogin: Date | null;
+}
+
 @Injectable()
 export class UsersService {
   constructor(@InjectModel(User.name) private readonly users: Model<UserDocument>) {}
@@ -46,7 +56,10 @@ export class UsersService {
     return this.users.findOne({ uid }).exec();
   }
 
-  async updateProfile(uid: string, patch: { name?: string; phone?: string }): Promise<UserDocument | null> {
+  async updateProfile(
+    uid: string,
+    patch: { name?: string; phone?: string },
+  ): Promise<UserDocument | null> {
     return this.users.findOneAndUpdate({ uid }, { $set: patch }, { new: true }).exec();
   }
 
@@ -58,5 +71,28 @@ export class UsersService {
       phone: user.phone ?? null,
       avatarUrl: user.avatarUrl,
     };
+  }
+
+  static toPersonalData(user: User | UserDocument): PersonalData {
+    const doc = user as UserDocument;
+    return {
+      id: user.uid,
+      fullName: user.name,
+      email: user.email,
+      credit: user.credit ?? 0,
+      winningGames: user.winningGames ?? 0,
+      createdAt: doc.createdAt ?? new Date(),
+      lastLogin: user.lastLogin ?? null,
+    };
+  }
+
+  async getPersonalData(uid: string): Promise<PersonalData | null> {
+    const user = await this.users.findOne({ uid }).exec();
+    if (!user) return null;
+    return UsersService.toPersonalData(user);
+  }
+
+  async updateLastLogin(uid: string): Promise<void> {
+    await this.users.updateOne({ uid }, { $set: { lastLogin: new Date() } }).exec();
   }
 }

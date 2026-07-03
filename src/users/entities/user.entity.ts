@@ -1,7 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
 
-export type UserDocument = HydratedDocument<User>;
+export type UserDocument = HydratedDocument<User, { createdAt: Date; updatedAt: Date }>;
 
 @Schema({ timestamps: true, collection: 'users' })
 export class User {
@@ -22,6 +22,15 @@ export class User {
 
   @Prop({ default: 'google.com' })
   provider!: string;
+
+  @Prop({ type: Number, default: 0 })
+  credit!: number;
+
+  @Prop({ type: Number, default: 0 })
+  winningGames!: number;
+
+  @Prop({ type: Date, default: null })
+  lastLogin!: Date | null;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);
