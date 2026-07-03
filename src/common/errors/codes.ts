@@ -15,4 +15,11 @@ export enum ErrorCode {
 
   // ── Health ─────────────────────────────────────────────────────────────
   ServiceUnavailable = 'service_unavailable',
+
+  // ── Lobbies ────────────────────────────────────────────────────────────
+  LobbyNotFound = 'lobby_not_found',
+  LobbyFull = 'lobby_full',
+  LobbyAlreadyStarted = 'lobby_already_started',
+  AlreadyInLobby = 'already_in_lobby',
+  NotHost = 'not_host',
 }
