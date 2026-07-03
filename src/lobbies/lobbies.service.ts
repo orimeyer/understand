@@ -1,0 +1,92 @@
+import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+
+import { DomainException, ErrorCode } from '../common';
+
+import { Lobby, LobbyDocument } from './entities/lobby.entity';
+
+export interface LobbyData {
+  id: string;
+  hostUid: string;
+  maxPlayers: number;
+  status: string;
+  players: { uid: string; joinedAt: Date }[];
+  createdAt: Date;
+}
+
+@Injectable()
+export class LobbiesService {
+  constructor(@InjectModel(Lobby.name) private readonly lobbies: Model<LobbyDocument>) {}
+
+  async findAll(): Promise<LobbyData[]> {
+    const lobbies = await this.lobbies.find({ status: 'waiting' }).sort({ createdAt: -1 }).exec();
+    return lobbies.map((l) => LobbiesService.toLobbyData(l));
+  }
+
+  async create(hostUid: string, maxPlayers: number): Promise<LobbyData> {
+    const lobby = await this.lobbies.create({
+      hostUid,
+      maxPlayers,
+      players: [{ uid: hostUid, joinedAt: new Date() }],
+    });
+    return LobbiesService.toLobbyData(lobby);
+  }
+
+  async findById(lobbyId: string): Promise<LobbyData> {
+    const lobby = await this.lobbies.findById(lobbyId).exec();
+    if (!lobby) {
+      throw new DomainException(ErrorCode.LobbyNotFound, 'Lobby not found', 404);
+    }
+    return LobbiesService.toLobbyData(lobby);
+  }
+
+  async join(lobbyId: string, uid: string): Promise<LobbyData> {
+    const lobby = await this.lobbies.findById(lobbyId).exec();
+    if (!lobby) {
+      throw new DomainException(ErrorCode.LobbyNotFound, 'Lobby not found', 404);
+    }
+    if (lobby.status !== 'waiting') {
+      throw new DomainException(ErrorCode.LobbyAlreadyStarted, 'Lobby has already started', 409);
+    }
+    if (lobby.players.some((p) => p.uid === uid)) {
+      throw new DomainException(ErrorCode.AlreadyInLobby, 'Already in this lobby', 409);
+    }
+    if (lobby.players.length >= lobby.maxPlayers) {
+      throw new DomainException(ErrorCode.LobbyFull, 'Lobby is full', 409);
+    }
+
+    lobby.players.push({ uid, joinedAt: new Date() });
+    await lobby.save();
+    return LobbiesService.toLobbyData(lobby);
+  }
+
+  async start(lobbyId: string, uid: string): Promise<LobbyData> {
+    const lobby = await this.lobbies.findById(lobbyId).exec();
+    if (!lobby) {
+      throw new DomainException(ErrorCode.LobbyNotFound, 'Lobby not found', 404);
+    }
+    if (lobby.hostUid !== uid) {
+      throw new DomainException(ErrorCode.NotHost, 'Only the host can start the game', 403);
+    }
+    if (lobby.status !== 'waiting') {
+      throw new DomainException(ErrorCode.LobbyAlreadyStarted, 'Lobby has already started', 409);
+    }
+
+    lobby.status = 'started';
+    await lobby.save();
+    return LobbiesService.toLobbyData(lobby);
+  }
+
+  static toLobbyData(lobby: Lobby | LobbyDocument): LobbyData {
+    const doc = lobby as LobbyDocument;
+    return {
+      id: doc._id?.toString() ?? '',
+      hostUid: lobby.hostUid,
+      maxPlayers: lobby.maxPlayers,
+      status: lobby.status,
+      players: lobby.players.map((p) => ({ uid: p.uid, joinedAt: p.joinedAt })),
+      createdAt: doc.createdAt ?? new Date(),
+    };
+  }
+}

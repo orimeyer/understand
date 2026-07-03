@@ -9,6 +9,7 @@ import { HttpExceptionFilter, JwtAuthGuard, LoggingInterceptor } from './common'
 import { configuration } from './config/configuration';
 import { envValidationSchema } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
+import { LobbiesModule } from './lobbies/lobbies.module';
 import { UsersModule } from './users/users.module';
 
 @Module({
@@ -33,6 +34,7 @@ import { UsersModule } from './users/users.module';
     DatabaseModule,
     UsersModule,
     AuthModule,
+    LobbiesModule,
   ],
   controllers: [AppController],
   providers: [
