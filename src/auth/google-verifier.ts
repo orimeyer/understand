@@ -24,13 +24,20 @@ export interface GoogleIdTokenVerifier {
  */
 export class GoogleOAuth2Verifier implements GoogleIdTokenVerifier {
   private readonly client: OAuth2Client;
+  private readonly clientIds: string[];
 
   constructor(clientIds: string[]) {
+    this.clientIds = clientIds;
     this.client = new OAuth2Client(clientIds.length ? clientIds[0] : undefined);
   }
 
   async verify(idToken: string) {
-    const payload = (await this.client.verifyIdToken({ idToken })).getPayload();
+    const payload = (
+      await this.client.verifyIdToken({
+        idToken,
+        audience: this.clientIds,
+      })
+    ).getPayload();
     if (!payload?.sub) {
       throw new Error('Empty Google token payload');
     }

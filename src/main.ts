@@ -26,8 +26,11 @@ async function bootstrap(): Promise<void> {
 
   // CORS — explicit allowlist. No wildcard in production.
   const origins = config.get('cors.origins', { infer: true }) as string[];
+  const isDev = config.get('nodeEnv') === 'development';
   app.enableCors({
-    origin: origins.length > 0 ? origins : false,
+    // In development, allow any origin (Flutter web dev server uses dynamic ports).
+    // In production, only the explicit allowlist is accepted.
+    origin: isDev ? true : (origins.length > 0 ? origins : false),
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
     allowedHeaders: ['Authorization', 'Content-Type'],
     credentials: false,

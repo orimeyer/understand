@@ -11,8 +11,8 @@ export interface LobbyData {
   hostUid: string;
   maxPlayers: number;
   status: string;
-  players: { uid: string; joinedAt: Date }[];
-  createdAt: Date;
+  players: { uid: string; joinedAt: string }[];
+  createdAt: string;
 }
 
 @Injectable()
@@ -85,8 +85,13 @@ export class LobbiesService {
       hostUid: lobby.hostUid,
       maxPlayers: lobby.maxPlayers,
       status: lobby.status,
-      players: lobby.players.map((p) => ({ uid: p.uid, joinedAt: p.joinedAt })),
-      createdAt: doc.createdAt ?? new Date(),
+      players: lobby.players.map((p) => ({
+        uid: p.uid,
+        joinedAt: p.joinedAt instanceof Date ? p.joinedAt.toISOString() : String(p.joinedAt),
+      })),
+      createdAt: (doc as any).createdAt instanceof Date
+        ? ((doc as any).createdAt as Date).toISOString()
+        : new Date().toISOString(),
     };
   }
 }

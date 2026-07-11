@@ -5,7 +5,7 @@ export class LobbyPlayerResponseDto {
   uid!: string;
 
   @ApiProperty()
-  joinedAt!: Date;
+  joinedAt!: string;
 }
 
 export class LobbyResponseDto {
@@ -25,5 +25,5 @@ export class LobbyResponseDto {
   players!: LobbyPlayerResponseDto[];
 
   @ApiProperty()
-  createdAt!: Date;
+  createdAt!: string;
 }
