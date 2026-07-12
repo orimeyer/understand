@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -17,10 +17,14 @@ export interface LobbyData {
 }
 
 @Injectable()
-export class LobbiesService {
+export class LobbiesService implements OnModuleInit {
   private readonly logger = new Logger(LobbiesService.name);
 
   constructor(@InjectModel(Lobby.name) private readonly lobbies: Model<LobbyDocument>) {}
+
+  async onModuleInit(): Promise<void> {
+    await this.cleanupStaleLobbies();
+  }
 
   async findAll(): Promise<LobbyData[]> {
     const lobbies = await this.lobbies.find({ status: 'waiting' }).sort({ createdAt: -1 }).exec();
@@ -132,12 +136,12 @@ export class LobbiesService {
     };
   }
 
-  /** Delete waiting lobbies older than 1 hour (orphan cleanup). */
+  /** Delete waiting lobbies older than 5 minutes (orphan cleanup). */
   @Cron(CronExpression.EVERY_5_MINUTES)
   async cleanupStaleLobbies(): Promise<void> {
-    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
     const result = await this.lobbies
-      .deleteMany({ status: 'waiting', createdAt: { $lt: oneHourAgo } })
+      .deleteMany({ status: 'waiting', createdAt: { $lt: fiveMinutesAgo } })
       .exec();
     if (result.deletedCount > 0) {
       this.logger.log(`Cleaned up ${result.deletedCount} stale lobby(ies).`);
