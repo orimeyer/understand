@@ -191,4 +191,93 @@ describe('LobbiesService', () => {
       });
     });
   });
+
+  describe('leave', () => {
+    it('removes non-host player from lobby', async () => {
+      const lobby = mockLobby({
+        players: [
+          { uid: 'user-1', joinedAt: new Date() },
+          { uid: 'user-2', joinedAt: new Date() },
+        ],
+      } as Partial<LobbyDocument>);
+      (model.findById as jest.Mock).mockReturnValue({ exec: jest.fn().mockResolvedValue(lobby) });
+
+      const result = await service.leave('lobby-1', 'user-2');
+      expect(result.deleted).toBe(false);
+      expect(result.kickedPlayers).toHaveLength(0);
+      expect(result.lobby!.players).toHaveLength(1);
+      expect(result.lobby!.players[0]!.uid).toBe('user-1');
+      expect(lobby.save).toHaveBeenCalled();
+    });
+
+    it('deletes lobby and returns kicked players when host leaves', async () => {
+      const lobby = mockLobby({
+        players: [
+          { uid: 'user-1', joinedAt: new Date() },
+          { uid: 'user-2', joinedAt: new Date() },
+          { uid: 'user-3', joinedAt: new Date() },
+        ],
+      } as Partial<LobbyDocument>);
+      lobby.deleteOne = jest.fn().mockResolvedValue(undefined);
+      (model.findById as jest.Mock).mockReturnValue({ exec: jest.fn().mockResolvedValue(lobby) });
+
+      const result = await service.leave('lobby-1', 'user-1');
+      expect(result.deleted).toBe(true);
+      expect(result.lobby).toBeNull();
+      expect(result.kickedPlayers).toEqual(['user-2', 'user-3']);
+      expect(lobby.deleteOne).toHaveBeenCalled();
+    });
+
+    it('throws LobbyNotFound when missing', async () => {
+      (model.findById as jest.Mock).mockReturnValue({ exec: jest.fn().mockResolvedValue(null) });
+
+      await expect(service.leave('missing', 'user-1')).rejects.toMatchObject({
+        code: ErrorCode.LobbyNotFound,
+      });
+    });
+
+    it('throws NotInLobby when user is not a player', async () => {
+      const lobby = mockLobby();
+      (model.findById as jest.Mock).mockReturnValue({ exec: jest.fn().mockResolvedValue(lobby) });
+
+      await expect(service.leave('lobby-1', 'user-99')).rejects.toMatchObject({
+        code: ErrorCode.NotInLobby,
+      });
+    });
+  });
+
+  describe('delete', () => {
+    it('deletes lobby when host calls', async () => {
+      const lobby = mockLobby({
+        players: [
+          { uid: 'user-1', joinedAt: new Date() },
+          { uid: 'user-2', joinedAt: new Date() },
+        ],
+      } as Partial<LobbyDocument>);
+      lobby.deleteOne = jest.fn().mockResolvedValue(undefined);
+      (model.findById as jest.Mock).mockReturnValue({ exec: jest.fn().mockResolvedValue(lobby) });
+
+      const result = await service.delete('lobby-1', 'user-1');
+      expect(result.deleted).toBe(true);
+      expect(result.kickedPlayers).toEqual(['user-2']);
+      expect(lobby.deleteOne).toHaveBeenCalled();
+    });
+
+    it('throws NotHost when non-host calls', async () => {
+      const lobby = mockLobby();
+      (model.findById as jest.Mock).mockReturnValue({ exec: jest.fn().mockResolvedValue(lobby) });
+
+      await expect(service.delete('lobby-1', 'user-2')).rejects.toMatchObject({
+        code: ErrorCode.NotHost,
+      });
+    });
+
+    it('throws LobbyNotFound when missing', async () => {
+      (model.findById as jest.Mock).mockReturnValue({ exec: jest.fn().mockResolvedValue(null) });
+
+      await expect(service.delete('missing', 'user-1')).rejects.toMatchObject({
+        code: ErrorCode.LobbyNotFound,
+      });
+    });
+  });
 });

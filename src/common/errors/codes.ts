@@ -22,4 +22,5 @@ export enum ErrorCode {
   LobbyAlreadyStarted = 'lobby_already_started',
   AlreadyInLobby = 'already_in_lobby',
   NotHost = 'not_host',
+  NotInLobby = 'not_in_lobby',
 }
