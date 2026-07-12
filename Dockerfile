@@ -28,7 +28,9 @@ RUN addgroup -S app && adduser -S app -G app
 # straight from the builder stage.
 RUN corepack enable && corepack prepare pnpm@9.12.0 --activate
 COPY package.json pnpm-lock.yaml* ./
-RUN pnpm install --frozen-lockfile --prod
+RUN apk add --no-cache python3 make g++ && \
+    pnpm install --frozen-lockfile --prod && \
+    apk del python3 make g++
 
 COPY --from=builder --chown=app:app /app/dist ./dist
 
