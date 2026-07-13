@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
 import { APP_FILTER, APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 
@@ -35,6 +36,7 @@ import { UsersModule } from './users/users.module';
     UsersModule,
     AuthModule,
     LobbiesModule,
+    ScheduleModule.forRoot(),
   ],
   controllers: [AppController],
   providers: [

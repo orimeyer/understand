@@ -1,4 +1,5 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 
@@ -16,8 +17,14 @@ export interface LobbyData {
 }
 
 @Injectable()
-export class LobbiesService {
+export class LobbiesService implements OnModuleInit {
+  private readonly logger = new Logger(LobbiesService.name);
+
   constructor(@InjectModel(Lobby.name) private readonly lobbies: Model<LobbyDocument>) {}
+
+  async onModuleInit(): Promise<void> {
+    await this.cleanupStaleLobbies();
+  }
 
   async findAll(): Promise<LobbyData[]> {
     const lobbies = await this.lobbies.find({ status: 'waiting' }).sort({ createdAt: -1 }).exec();
@@ -78,6 +85,40 @@ export class LobbiesService {
     return LobbiesService.toLobbyData(lobby);
   }
 
+  async leave(lobbyId: string, uid: string): Promise<{ lobby: LobbyData | null; deleted: boolean; kickedPlayers: string[] }> {
+    const lobby = await this.lobbies.findById(lobbyId).exec();
+    if (!lobby) {
+      throw new DomainException(ErrorCode.LobbyNotFound, 'Lobby not found', 404);
+    }
+    if (!lobby.players.some((p) => p.uid === uid)) {
+      throw new DomainException(ErrorCode.NotInLobby, 'You are not in this lobby', 409);
+    }
+
+    if (lobby.hostUid === uid) {
+      const kickedPlayers = lobby.players.filter((p) => p.uid !== uid).map((p) => p.uid);
+      await lobby.deleteOne();
+      return { lobby: null, deleted: true, kickedPlayers };
+    }
+
+    lobby.players = lobby.players.filter((p) => p.uid !== uid);
+    await lobby.save();
+    return { lobby: LobbiesService.toLobbyData(lobby), deleted: false, kickedPlayers: [] };
+  }
+
+  async delete(lobbyId: string, uid: string): Promise<{ deleted: boolean; kickedPlayers: string[] }> {
+    const lobby = await this.lobbies.findById(lobbyId).exec();
+    if (!lobby) {
+      throw new DomainException(ErrorCode.LobbyNotFound, 'Lobby not found', 404);
+    }
+    if (lobby.hostUid !== uid) {
+      throw new DomainException(ErrorCode.NotHost, 'Only the host can delete the lobby', 403);
+    }
+
+    const kickedPlayers = lobby.players.filter((p) => p.uid !== uid).map((p) => p.uid);
+    await lobby.deleteOne();
+    return { deleted: true, kickedPlayers };
+  }
+
   static toLobbyData(lobby: Lobby | LobbyDocument): LobbyData {
     const doc = lobby as LobbyDocument;
     return {
@@ -93,5 +134,17 @@ export class LobbiesService {
         ? ((doc as any).createdAt as Date).toISOString()
         : new Date().toISOString(),
     };
+  }
+
+  /** Delete waiting lobbies older than 5 minutes (orphan cleanup). */
+  @Cron(CronExpression.EVERY_5_MINUTES)
+  async cleanupStaleLobbies(): Promise<void> {
+    const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
+    const result = await this.lobbies
+      .deleteMany({ status: 'waiting', createdAt: { $lt: fiveMinutesAgo } })
+      .exec();
+    if (result.deletedCount > 0) {
+      this.logger.log(`Cleaned up ${result.deletedCount} stale lobby(ies).`);
+    }
   }
 }

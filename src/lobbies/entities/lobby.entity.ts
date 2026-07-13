@@ -3,6 +3,7 @@ import { HydratedDocument } from 'mongoose';
 
 export type LobbyDocument = HydratedDocument<Lobby, { createdAt: Date; updatedAt: Date }>;
 
+@Schema({ _id: true })
 export class LobbyPlayer {
   @Prop({ required: true })
   uid!: string;
