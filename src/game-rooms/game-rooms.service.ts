@@ -57,7 +57,9 @@ export class GameRoomsService {
       playerCount: room.players.length,
       maxPlayers: room.maxPlayers,
       currentRound: state.roundNumber,
-      webSocketUrl: `wss://${process.env.HOST ?? 'localhost'}:${process.env.PORT ?? '3000'}/ws`,
+      webSocketUrl: process.env.RAILWAY_PUBLIC_DOMAIN
+        ? `wss://${process.env.RAILWAY_PUBLIC_DOMAIN}/ws`
+        : `ws://${process.env.HOST ?? 'localhost'}:${process.env.PORT ?? '3000'}/ws`,
       gameVersion: state.version,
     };
   }
