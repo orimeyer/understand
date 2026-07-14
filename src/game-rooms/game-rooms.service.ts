@@ -43,25 +43,23 @@ export class GameRoomsService {
       throw new DomainException(ErrorCode.PlayerNotInRoom, 'You are not a member of this room.', 403);
     }
 
+    // Prefer in-memory state for live data, fall back to MongoDB
     const state = this.gameStateManager.getState(room.gameId);
-    if (!state) {
-      throw new DomainException(ErrorCode.GameNotStarted, 'The game has not started yet.', 400);
-    }
 
     return {
       roomId: room.roomId,
       gameId: room.gameId,
-      status: state.status,
+      status: state?.status ?? room.status,
       stake: room.stake,
       pot: room.pot,
       playerCount: room.players.length,
       maxPlayers: room.maxPlayers,
-      currentRound: state.roundNumber,
+      currentRound: state?.roundNumber ?? room.currentRound,
       webSocketUrl: webSocketUrl
         ?? (process.env.RAILWAY_PUBLIC_DOMAIN
           ? `wss://${process.env.RAILWAY_PUBLIC_DOMAIN}/ws`
           : `ws://${process.env.HOST ?? 'localhost'}:${process.env.PORT ?? '3000'}/ws`),
-      gameVersion: state.version,
+      gameVersion: state?.version ?? room.version,
     };
   }
 
