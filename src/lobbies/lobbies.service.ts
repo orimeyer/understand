@@ -86,10 +86,9 @@ export class LobbiesService implements OnModuleInit {
       throw new DomainException(ErrorCode.LobbyAlreadyStarted, 'Lobby has already started', 409);
     }
 
-    lobby.status = 'started';
-    await lobby.save();
-
-    // Create the game room so the frontend can navigate to it
+    // Create the game room FIRST, then flip the lobby status.
+    // This way if createGame fails, the lobby stays 'waiting' and
+    // the frontend won't navigate to a non-existent room.
     const roomId = lobby._id!.toString();
     const playersWithInfo = await Promise.all(
       lobby.players.map(async (p, i) => {
@@ -103,6 +102,9 @@ export class LobbiesService implements OnModuleInit {
       }),
     );
     await this.gameStateManager.createGame(roomId, playersWithInfo);
+
+    lobby.status = 'started';
+    await lobby.save();
 
     return LobbiesService.toLobbyData(lobby);
   }
