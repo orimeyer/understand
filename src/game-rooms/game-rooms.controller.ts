@@ -1,5 +1,6 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Req } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Request } from 'express';
 
 import { CurrentUser, type AuthenticatedUser } from '../common';
 
@@ -18,8 +19,13 @@ export class GameRoomsController {
   async getRoom(
     @CurrentUser() user: AuthenticatedUser,
     @Param('roomId') roomId: string,
+    @Req() req: Request,
   ) {
-    return this.gameRoomsService.getRoom(roomId, user.uid);
+    const proto = req.headers['x-forwarded-proto'] ?? 'https';
+    const host = req.headers['x-forwarded-host'] ?? req.hostname;
+    const wsProtocol = proto === 'https' ? 'wss' : 'ws';
+    const webSocketUrl = `${wsProtocol}://${host}/ws`;
+    return this.gameRoomsService.getRoom(roomId, user.uid, webSocketUrl);
   }
 
   @Get(':roomId/snapshot')

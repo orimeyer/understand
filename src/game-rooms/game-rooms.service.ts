@@ -21,7 +21,7 @@ export class GameRoomsService {
 
   // ── Get Room Metadata ─────────────────────────────────────────────────
 
-  async getRoom(roomId: string, uid: string): Promise<{
+  async getRoom(roomId: string, uid: string, webSocketUrl?: string): Promise<{
     roomId: string;
     gameId: string;
     status: string;
@@ -57,9 +57,10 @@ export class GameRoomsService {
       playerCount: room.players.length,
       maxPlayers: room.maxPlayers,
       currentRound: state.roundNumber,
-      webSocketUrl: process.env.RAILWAY_PUBLIC_DOMAIN
-        ? `wss://${process.env.RAILWAY_PUBLIC_DOMAIN}/ws`
-        : `ws://${process.env.HOST ?? 'localhost'}:${process.env.PORT ?? '3000'}/ws`,
+      webSocketUrl: webSocketUrl
+        ?? (process.env.RAILWAY_PUBLIC_DOMAIN
+          ? `wss://${process.env.RAILWAY_PUBLIC_DOMAIN}/ws`
+          : `ws://${process.env.HOST ?? 'localhost'}:${process.env.PORT ?? '3000'}/ws`),
       gameVersion: state.version,
     };
   }
