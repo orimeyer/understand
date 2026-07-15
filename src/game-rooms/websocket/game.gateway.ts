@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
-import { Logger, UseGuards } from '@nestjs/common';
+import { ConfigService, Logger } from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
 import {
   OnGatewayConnection,
   OnGatewayDisconnect,
@@ -9,11 +10,12 @@ import {
 } from '@nestjs/websockets';
 import { Server, WebSocket } from 'ws';
 
+import { type AppConfig } from '../../config/configuration';
 import { GameStateManagerService } from '../engine/game-state-manager.service';
 import { YanivEngine } from '../engine/yaniv-engine';
 
 import { ConnectionManagerService, type PlayerConnection } from './connection-manager.service';
-import { WsAuthGuard, type WsAuthenticatedUser } from './ws-auth.guard';
+import { type WsAuthenticatedUser } from './ws-auth.guard';
 import type {
   GameCommandAcceptedPayload,
   GameCommandRejectedPayload,
@@ -26,7 +28,14 @@ import type {
   WsEnvelope,
 } from './ws.types';
 
-@UseGuards(WsAuthGuard)
+interface JwtPayload {
+  sub: string;
+  email: string | null;
+  iat: number;
+  exp: number;
+  jti: string;
+}
+
 @WebSocketGateway({ path: '/ws', cors: { origin: '*' } })
 export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private readonly logger = new Logger(GameGateway.name);
@@ -37,14 +46,42 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
   constructor(
     private readonly gameStateManager: GameStateManagerService,
     private readonly connectionManager: ConnectionManagerService,
+    private readonly config: ConfigService<AppConfig>,
+    private readonly jwt: JwtService,
   ) {}
 
   // ── Connection Lifecycle ──────────────────────────────────────────────
 
   handleConnection(socket: WebSocket): void {
     this.logger.debug(`Socket connected: ${socket.url}`);
-    // Auth guard runs before this; user is attached to socket.data.user
-    // Register message handler so we can process `connection.authenticate` and all other messages
+
+    // Manually verify JWT from query parameter (NestJS @UseGuards doesn't work with ws library)
+    try {
+      const url = new URL(socket.url, 'http://localhost');
+      const token = url.searchParams.get('accessToken');
+
+      if (!token) {
+        this.logger.warn('WebSocket connection without accessToken');
+        socket.close(4001, 'Missing access token');
+        return;
+      }
+
+      const secret = this.config.get('jwt.accessSecret', { infer: true }) as string;
+      const payload = this.jwt.verify<JwtPayload>(token, { secret });
+
+      if (!payload?.sub) {
+        socket.close(4001, 'Invalid token payload');
+        return;
+      }
+
+      (socket as any).data = (socket as any).data || {};
+      (socket as any).data.user = { uid: payload.sub, email: payload.email ?? null } as WsAuthenticatedUser;
+    } catch {
+      this.logger.warn('WebSocket JWT verification failed');
+      socket.close(4001, 'Invalid or expired token');
+      return;
+    }
+
     this.handleMessages(socket);
   }
 
