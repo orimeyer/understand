@@ -53,11 +53,10 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   // ── Connection Lifecycle ──────────────────────────────────────────────
 
-  handleConnection(socket: WebSocket): void {
+  handleConnection(socket: WebSocket, request: import('http').IncomingMessage): void {
     // Manually verify JWT from query parameter (NestJS @UseGuards doesn't work with ws library)
-    // In NestJS ws adapter, the upgrade request is on (socket)._req or (socket).req
-    const req = (socket as any)._req ?? (socket as any).req;
-    const requestUrl = req?.url ?? socket.url;
+    // The @nestjs/platform-ws adapter passes the HTTP upgrade request as the second argument
+    const requestUrl = request?.url;
     this.logger.debug(`Socket connected: ${requestUrl ?? 'unknown'}`);
 
     if (!requestUrl) {
