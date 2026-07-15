@@ -43,7 +43,8 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
   handleConnection(socket: WebSocket): void {
     this.logger.debug(`Socket connected: ${socket.url}`);
     // Auth guard runs before this; user is attached to socket.data.user
-    // We wait for `connection.authenticate` command before registering
+    // Register message handler so we can process `connection.authenticate` and all other messages
+    this.handleMessages(socket);
   }
 
   handleDisconnect(socket: WebSocket): void {
