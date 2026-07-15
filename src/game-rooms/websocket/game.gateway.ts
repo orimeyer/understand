@@ -53,11 +53,20 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
   // ── Connection Lifecycle ──────────────────────────────────────────────
 
   handleConnection(socket: WebSocket): void {
-    this.logger.debug(`Socket connected: ${socket.url}`);
-
     // Manually verify JWT from query parameter (NestJS @UseGuards doesn't work with ws library)
+    // In NestJS ws adapter, the upgrade request is on (socket)._req or (socket).req
+    const req = (socket as any)._req ?? (socket as any).req;
+    const requestUrl = req?.url ?? socket.url;
+    this.logger.debug(`Socket connected: ${requestUrl ?? 'unknown'}`);
+
+    if (!requestUrl) {
+      this.logger.warn('Socket has no URL — cannot authenticate');
+      socket.close(4001, 'Cannot authenticate');
+      return;
+    }
+
     try {
-      const url = new URL(socket.url, 'http://localhost');
+      const url = new URL(requestUrl, 'http://localhost');
       const token = url.searchParams.get('accessToken');
 
       if (!token) {
@@ -76,6 +85,7 @@ export class GameGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       (socket as any).data = (socket as any).data || {};
       (socket as any).data.user = { uid: payload.sub, email: payload.email ?? null } as WsAuthenticatedUser;
+      this.logger.debug(`WebSocket authenticated: ${payload.sub}`);
     } catch {
       this.logger.warn('WebSocket JWT verification failed');
       socket.close(4001, 'Invalid or expired token');
