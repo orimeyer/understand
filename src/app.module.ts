@@ -10,6 +10,7 @@ import { HttpExceptionFilter, JwtAuthGuard, LoggingInterceptor } from './common'
 import { configuration } from './config/configuration';
 import { envValidationSchema } from './config/env.validation';
 import { DatabaseModule } from './database/database.module';
+import { GameRoomsModule } from './game-rooms/game-rooms.module';
 import { LobbiesModule } from './lobbies/lobbies.module';
 import { UsersModule } from './users/users.module';
 
@@ -36,6 +37,7 @@ import { UsersModule } from './users/users.module';
     UsersModule,
     AuthModule,
     LobbiesModule,
+    GameRoomsModule,
     ScheduleModule.forRoot(),
   ],
   controllers: [AppController],

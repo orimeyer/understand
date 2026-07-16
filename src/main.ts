@@ -3,6 +3,7 @@ import 'reflect-metadata';
 import { ValidationPipe, VersioningType } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import { WsAdapter } from '@nestjs/platform-ws';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import helmet from 'helmet';
 
@@ -64,6 +65,8 @@ async function bootstrap(): Promise<void> {
     const doc = SwaggerModule.createDocument(app, swaggerConfig);
     SwaggerModule.setup('docs', app, doc);
   }
+
+  app.useWebSocketAdapter(new WsAdapter(app));
 
   const port = config.get('port', { infer: true }) as number;
   await app.listen(port);
